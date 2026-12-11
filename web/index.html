@@ -1317,6 +1317,13 @@
       const html = marked.parse(masked, { breaks: true })
         .replace(/\uE000(\d+)\uE001/g, (_, i) => escapeHtml(holes[+i] ?? ""));
       el.innerHTML = DOMPurify.sanitize(html);
+      // A page link in a reply (Privacy, About) opens beside the chat, so a tap
+      // mid-practice or mid-exam doesn't leave the session.
+      for (const a of el.querySelectorAll("a[href]")) {
+        if (/^mailto:/i.test(a.getAttribute("href"))) continue;
+        a.target = "_blank";
+        a.rel = "noopener";
+      }
       el.classList.add("rich");
       renderMath(el);
     }
