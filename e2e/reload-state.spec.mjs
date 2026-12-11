@@ -11,10 +11,15 @@ const PROBLEM = "Here is a problem for you: solve 2x + 3 = 11.";
 const HINT = "Hint: what could you subtract from both sides first?";
 const CORRECT = "✅ Correct, x = 4. Nicely done.";
 
-/** Practice requests get a problem, hint requests a hint, and any other answer is marked correct. */
-async function stubTutor(page) {
+/**
+ * Practice requests get a problem, hint requests a hint, and any other answer is
+ * marked correct. With `sent`, each request's messages are pushed onto it.
+ */
+async function stubTutor(page, sent) {
   await page.route("**/api/chat", (route) => {
-    const asked = JSON.stringify(route.request().postDataJSON().messages.at(-1));
+    const messages = route.request().postDataJSON().messages;
+    sent?.push(messages);
+    const asked = JSON.stringify(messages.at(-1));
     const reply = asked.includes("practice problem on") ? PROBLEM : asked.includes("small hint") ? HINT : CORRECT;
     route.fulfill({ json: { reply } });
   });
@@ -51,6 +56,29 @@ const oldMessages = [
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
+
+    test("a reload keeps the short labels, not the hidden requests (#79)", async ({ page }) => {
+      const sent = [];
+      await stubTutor(page, sent);
+      await startAlgebra(page);
+      await page.locator("#chips").getByRole("button", { name: "Give me a hint" }).click();
+      await expect(lastTutor(page)).toHaveText(HINT);
+      const users = page.locator("#chat .msg.user");
+      const before = await users.allTextContents();
+      expect(before[0]).toBe("Practice please: CSEC, Algebra");
+
+      await page.reload();
+      await expect(lastTutor(page)).toHaveText(HINT);
+      expect(await users.allTextContents()).toEqual(before);
+      await expect(page.locator("#chat")).not.toContainText("Practice mode:");
+
+      // The tutor still gets the full requests, and nothing but role and content.
+      await answer(page, "x = 4");
+      await expect(lastTutor(page)).toHaveText(CORRECT);
+      const last = sent.at(-1);
+      expect(last[0].content).toContain("Practice mode: please give me ONE CSEC practice problem on Algebra");
+      expect(last.every((m) => Object.keys(m).every((k) => k === "role" || k === "content"))).toBe(true);
+    });
 
     test("the heading survives a reload mid-practice", async ({ page }) => {
       await stubTutor(page);
@@ -243,6 +271,23 @@ test("a CAPE unit practice (level with a unit) restores after a reload", async (
   await page.reload();
   await expect(title(page)).toHaveText(heading);
   expect(await page.evaluate(() => activeProblem?.topic)).toBe("Complex Numbers");
+});
+
+test("page links in a reply open beside the chat; an email link stays as it is (#82)", async ({ page }) => {
+  await page.setViewportSize(SINGLE);
+  const reply = "See the [Privacy page](/privacy.html) and [About SumDeTing](/about.html), or write to [the team](mailto:admin@246labs.cloud).";
+  await page.route("**/api/chat", (route) => route.fulfill({ json: { reply } }));
+  await page.goto("/");
+  await page.locator("#nav-chat").click();
+  await answer(page, "what do you keep about my son?");
+  const links = lastTutor(page).locator("a");
+  await expect(links).toHaveCount(3);
+  const seen = () => links.evaluateAll((as) => as.map((a) => [a.getAttribute("href"), a.target, a.rel]));
+  const want = [["/privacy.html", "_blank", "noopener"], ["/about.html", "_blank", "noopener"], ["mailto:admin@246labs.cloud", "", ""]];
+  expect(await seen()).toEqual(want);
+  await page.reload(); // the restored reply is drawn the same way
+  await expect(links).toHaveCount(3);
+  expect(await seen()).toEqual(want);
 });
 
 test("a coherent snapshot after a ✅ (topic named, no open problem) still restores", async ({ page }) => {

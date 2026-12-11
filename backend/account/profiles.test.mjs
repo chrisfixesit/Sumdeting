@@ -184,6 +184,31 @@ test("names trimmed and length-checked", async () => {
   assert.equal((await app.call("POST", "/profiles/create", child({ firstName: "x".repeat(40) }))).status, 200);
 });
 
+test("profiles/update: a changed level drops saved prefs for another level; other edits keep them (#81)", async () => {
+  const app = await parentApp();
+  const { body } = await app.call("POST", "/profiles/create", child());
+  const id = body.profile.id;
+  const prefs = { level: "CSEC", topic: "Algebra", duration: "60" };
+  const savedPrefs = async () => (await app.repo.getProgress(id)).progress.prefs ?? null;
+  await app.repo.updateProgress(id, (p) => ({ ...p, prefs }));
+
+  // The edit form always sends the level: a rename with the same level keeps the prefs.
+  await app.call("POST", "/profiles/update", { profileId: id, firstName: "Zed", level: "CSEC" });
+  assert.deepEqual(await savedPrefs(), prefs);
+
+  const moved = await app.call("POST", "/profiles/update", { profileId: id, level: "CAPE" });
+  assert.equal(moved.status, 200);
+  assert.equal(await savedPrefs(), null);
+
+  // Prefs already for the new level stay.
+  const cape = { level: "CAPE", topic: "Complex Numbers", duration: "150" };
+  await app.repo.updateProgress(id, (p) => ({ ...p, prefs }));
+  await app.call("POST", "/profiles/update", { profileId: id, level: "CSEC" });
+  await app.repo.updateProgress(id, (p) => ({ ...p, prefs: cape }));
+  await app.call("POST", "/profiles/update", { profileId: id, level: "CAPE" });
+  assert.deepEqual(await savedPrefs(), cape);
+});
+
 test("profiles/update: owner updates; parent must be unlocked; strangers forbidden", async () => {
   const app = await parentApp();
   const { body } = await app.call("POST", "/profiles/create", child());

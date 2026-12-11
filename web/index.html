@@ -613,6 +613,9 @@
     .msg.rich .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
     .msg.rich b, .msg.rich strong { color: var(--ink); }
     [data-theme="dark"] .msg.rich b, [data-theme="dark"] .msg.rich strong { color: var(--gold); }
+    /* Links in a reply (the Privacy and About pages): readable on the bubble in both themes. */
+    .msg.rich a { color: var(--primary); text-underline-offset: 3px; }
+    [data-theme="dark"] .msg.rich a { color: var(--ink); }
 
     .msg img.attached { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; margin-bottom: 0.5rem; }
 
@@ -1314,6 +1317,13 @@
       const html = marked.parse(masked, { breaks: true })
         .replace(/\uE000(\d+)\uE001/g, (_, i) => escapeHtml(holes[+i] ?? ""));
       el.innerHTML = DOMPurify.sanitize(html);
+      // A page link in a reply (Privacy, About) opens beside the chat, so a tap
+      // mid-practice or mid-exam doesn't leave the session.
+      for (const a of el.querySelectorAll("a[href]")) {
+        if (/^mailto:/i.test(a.getAttribute("href"))) continue;
+        a.target = "_blank";
+        a.rel = "noopener";
+      }
       el.classList.add("rich");
       renderMath(el);
     }
@@ -1446,6 +1456,9 @@
 
       addMessage("user", displayText, { imageUrl: image?.previewUrl });
       const entry = { role: "user", content: userText };
+      // What the student saw, where it differs from what the tutor was sent,
+      // so a reload redraws the label and not the hidden request (#79).
+      if (displayText !== userText) entry.display = displayText;
       if (image) entry.image = { format: image.format, data: image.data };
       history.push(entry);
 
@@ -1935,7 +1948,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           t: Date.now(),
-          messages: history.map((m) => ({ role: m.role, content: m.content })),
+          messages: history.map((m) => (m.display ? { role: m.role, content: m.content, display: m.display } : { role: m.role, content: m.content })),
           practice: { title: chatTitle.textContent, topic: currentTopic, problem: activeProblem },
         }));
       } catch { /* private mode / quota — session just won't persist */ }
@@ -1971,14 +1984,15 @@
       try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return; }
       if (!saved?.messages?.length || Date.now() - saved.t > SESSION_TTL_MS) return;
       for (const m of saved.messages) {
+        const display = m.role === "user" && typeof m.display === "string" && m.display ? m.display : null;
         if (m.role === "user") {
-          addMessage("user", m.content);
+          addMessage("user", display ?? m.content);
         } else {
           const bubble = addMessage("tutor", "");
           renderRich(bubble, m.content);
           addCopy(bubble, m.content);
         }
-        history.push({ role: m.role, content: m.content });
+        history.push(display ? { role: m.role, content: m.content, display } : { role: m.role, content: m.content });
       }
       restorePractice(saved.practice);
       addMessage("tutor", "Continuing where you left off. Press “New session” any time to start fresh.", { extraClass: "notice" });

@@ -3,7 +3,7 @@
 // script, so window.SumDeTing (the bridge) already exists. Signing in is
 // optional: nothing here may block or slow down signed-out practice.
 import {
-  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous,
+  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous, prefsForProfile,
   clearProfileCaches, initials, parseSigninFragment, newMergeId,
 } from "./account-core.mjs";
 import { h, personIcon, openDialog, closeAllDialogs, closeFrom, showNotice, busy, errorLine, statusLine, confirmDanger } from "./account-dom.mjs";
@@ -339,7 +339,9 @@ async function mergeInto(p) {
     mergeId = newMergeId();
     store.setItem(key, mergeId);
   }
-  const r = await api("/progress/merge", { profileId: p.id, mergeId, local: normaliseLocal(readAnonymous(store)) });
+  const local = normaliseLocal(readAnonymous(store));
+  local.prefs = prefsForProfile(local.prefs, p);
+  const r = await api("/progress/merge", { profileId: p.id, mergeId, local });
   if (!r.ok) return r;
   clearAnonymous(store);
   store.removeItem(key);
