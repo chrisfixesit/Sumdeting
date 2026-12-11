@@ -52,6 +52,34 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
+    test("a reload keeps the short labels, not the hidden requests (#79)", async ({ page }) => {
+      const sent = [];
+      await page.route("**/api/chat", (route) => {
+        const messages = route.request().postDataJSON().messages;
+        sent.push(messages);
+        const asked = JSON.stringify(messages.at(-1));
+        route.fulfill({ json: { reply: asked.includes("practice problem on") ? PROBLEM : asked.includes("small hint") ? HINT : CORRECT } });
+      });
+      await startAlgebra(page);
+      await page.locator("#chips").getByRole("button", { name: "Give me a hint" }).click();
+      await expect(lastTutor(page)).toHaveText(HINT);
+      const users = page.locator("#chat .msg.user");
+      const before = await users.allTextContents();
+      expect(before[0]).toBe("Practice please: CSEC, Algebra");
+
+      await page.reload();
+      await expect(lastTutor(page)).toHaveText(HINT);
+      expect(await users.allTextContents()).toEqual(before);
+      await expect(page.locator("#chat")).not.toContainText("Practice mode:");
+
+      // The tutor still gets the full requests, and nothing but role and content.
+      await answer(page, "x = 4");
+      await expect(lastTutor(page)).toHaveText(CORRECT);
+      const last = sent.at(-1);
+      expect(last[0].content).toContain("Practice mode: please give me ONE CSEC practice problem on Algebra");
+      expect(last.every((m) => Object.keys(m).every((k) => k === "role" || k === "content"))).toBe(true);
+    });
+
     test("the heading survives a reload mid-practice", async ({ page }) => {
       await stubTutor(page);
       await startAlgebra(page);

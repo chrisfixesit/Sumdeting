@@ -1446,6 +1446,9 @@
 
       addMessage("user", displayText, { imageUrl: image?.previewUrl });
       const entry = { role: "user", content: userText };
+      // What the student saw, where it differs from what the tutor was sent,
+      // so a reload redraws the label and not the hidden request (#79).
+      if (displayText !== userText) entry.display = displayText;
       if (image) entry.image = { format: image.format, data: image.data };
       history.push(entry);
 
@@ -1935,7 +1938,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           t: Date.now(),
-          messages: history.map((m) => ({ role: m.role, content: m.content })),
+          messages: history.map((m) => (m.display ? { role: m.role, content: m.content, display: m.display } : { role: m.role, content: m.content })),
           practice: { title: chatTitle.textContent, topic: currentTopic, problem: activeProblem },
         }));
       } catch { /* private mode / quota — session just won't persist */ }
@@ -1971,14 +1974,15 @@
       try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { return; }
       if (!saved?.messages?.length || Date.now() - saved.t > SESSION_TTL_MS) return;
       for (const m of saved.messages) {
+        const display = m.role === "user" && typeof m.display === "string" && m.display ? m.display : null;
         if (m.role === "user") {
-          addMessage("user", m.content);
+          addMessage("user", display ?? m.content);
         } else {
           const bubble = addMessage("tutor", "");
           renderRich(bubble, m.content);
           addCopy(bubble, m.content);
         }
-        history.push({ role: m.role, content: m.content });
+        history.push(display ? { role: m.role, content: m.content, display } : { role: m.role, content: m.content });
       }
       restorePractice(saved.practice);
       addMessage("tutor", "Continuing where you left off. Press “New session” any time to start fresh.", { extraClass: "notice" });

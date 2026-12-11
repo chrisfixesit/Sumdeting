@@ -111,3 +111,10 @@ test("if the retry is blank too, the student gets a message instead of an empty 
   await askTutorStream(asked("Practice mode: one please"), "model-id", (t) => chunks.push(t), fakeBedrock([CUT_OFF, CUT_OFF]).send);
   assert.deepEqual(chunks, [BLANK_REPLY]);
 });
+
+test("the prompt tells the tutor how to answer privacy and who-made-this questions (#82)", () => {
+  assert.match(SYSTEM_PROMPT, /privacy/i);
+  assert.match(SYSTEM_PROMPT, /246labs/);
+  assert.match(SYSTEM_PROMPT, /privacy\.html|privacy page/i);
+  assert.match(SYSTEM_PROMPT, /Anthropic/); // named only to say what not to claim
+});

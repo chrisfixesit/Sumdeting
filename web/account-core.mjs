@@ -114,6 +114,15 @@ export function readAnonymous(storage) {
   return { mastery: readJson(storage, MASTERY_ANON), prefs: readJson(storage, PREFS_ANON) };
 }
 
+/**
+ * The signed-out prefs to send with a merge into `profile`: only when they are
+ * for the level the profile was set up with. Otherwise null, so a device last
+ * used at another level cannot move the profile there (#81).
+ */
+export function prefsForProfile(prefs, profile) {
+  return prefs && profile?.level && prefs.level === profile.level ? prefs : null;
+}
+
 /** Remove the signed-out mastery and prefs blobs. */
 export function clearAnonymous(storage) {
   storage.removeItem(MASTERY_ANON);
