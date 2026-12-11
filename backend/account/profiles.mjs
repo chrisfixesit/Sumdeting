@@ -132,8 +132,14 @@ export function register(router) {
     if (b.lastName !== undefined) patch.lastName = cleanName(b.lastName);
     if (b.level !== undefined) patch.level = cleanLevel(b.level);
     if (b.colour !== undefined) patch.colour = cleanColour(b.colour);
+    const before = patch.level !== undefined ? await repo.getProfileWithVersion(b.profileId) : null;
     const updated = await repo.updateProfile(b.profileId, patch);
     if (!updated) throw httpError("not_found");
+    // A changed level is the new starting point: saved prefs for another level are
+    // dropped, so the student next opens on the profile's level (#81).
+    if (before && before.profile.level !== updated.level) {
+      await repo.updateProgress(b.profileId, (p) => (p.prefs && p.prefs.level !== updated.level ? { ...p, prefs: null } : p));
+    }
     return {
       profile: {
         id: updated.id,
