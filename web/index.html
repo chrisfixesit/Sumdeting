@@ -2245,7 +2245,9 @@
       if (!speakOn || !("speechSynthesis" in window)) return;
       const spoken = text
         .replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, (m) => ` ${mathToWords(m)} `)
-        .replace(/\[([^\]]+)\]\([^)\s]*\)/g, "$1") // a link is read as its label, not its address
+        // A link is read as its label, not its address. Only real addresses count
+        // (so a bracketed product like [x+1](x-2) is left alone), brackets inside one included.
+        .replace(/\[([^\]]+)\]\((?:https?:|mailto:|\/|#)(?:[^()\s]|\([^()\s]*\))*\)/gi, "$1")
         .replace(/[#*_`]/g, "");
       speechSynthesis.cancel();
       speechSynthesis.speak(new SpeechSynthesisUtterance(spoken));
