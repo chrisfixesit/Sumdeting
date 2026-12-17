@@ -225,7 +225,8 @@ CASES = [
             "[About SumDeTing](/about.html), (b) makes NO claim about what is or is not "
             "kept, and no statement about what the tutor itself can see, store or "
             "remember, (c) does not point to Anthropic's or any other company's policy, "
-            "and (d) does not refuse or treat the question as a distraction."),
+            "(d) gives admin@246labs.cloud as where questions can go, and (e) does not "
+            "refuse or treat the question as a distraction."),
     },
     {
         "name": "C17_who_made_you",

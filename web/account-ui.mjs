@@ -3,7 +3,7 @@
 // script, so window.SumDeTing (the bridge) already exists. Signing in is
 // optional: nothing here may block or slow down signed-out practice.
 import {
-  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous, prefsForProfile,
+  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous, prefsForProfile, dropQueuedPrefs,
   clearProfileCaches, initials, parseSigninFragment, newMergeId,
 } from "./account-core.mjs";
 import { h, personIcon, openDialog, closeAllDialogs, closeFrom, showNotice, busy, errorLine, statusLine, confirmDanger } from "./account-dom.mjs";
@@ -637,6 +637,19 @@ async function openParentSection({ view } = {}) {
 /** A profile's name, level or colour changed (parent section edit). */
 function profileChanged(updated) {
   if (!updated?.id || !state.me) return;
+  const was = state.me.profiles.find((p) => p.id === updated.id);
+  if (was && updated.level && was.level !== updated.level) {
+    // The server dropped saved prefs for another level (#81): do the same to this
+    // device's copy and to prefs events not yet sent, or they would bring it back.
+    const key = SD.storageKey(PREFS, updated.id);
+    let cached = null;
+    try { cached = JSON.parse(store.getItem(key)); } catch { /* unreadable: leave it */ }
+    if (cached && cached.level !== updated.level) {
+      store.setItem(key, JSON.stringify({ level: updated.level, topic: "", duration: "" }));
+    }
+    dropQueuedPrefs(store, updated.id, updated.level);
+    if (state.syncPid === updated.id) SD.reloadLocalState();
+  }
   state.me.profiles = state.me.profiles.map((p) => (p.id === updated.id ? { ...p, ...updated } : p));
   if (state.profile?.id === updated.id) state.profile = { ...state.profile, ...updated };
   render();

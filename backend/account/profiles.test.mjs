@@ -209,6 +209,30 @@ test("profiles/update: a changed level drops saved prefs for another level; othe
   assert.deepEqual(await savedPrefs(), cape);
 });
 
+test("profiles/update: a prefs drop that fails leaves the level as it was, and a retry does both (#81)", async () => {
+  const app = await parentApp();
+  const { body } = await app.call("POST", "/profiles/create", child());
+  const id = body.profile.id;
+  await app.repo.updateProgress(id, (p) => ({ ...p, prefs: { level: "CSEC", topic: "Algebra", duration: "60" } }));
+
+  const real = app.repo.updateProgress;
+  app.repo.updateProgress = async () => { throw new Error("write failed"); };
+  const failed = await app.call("POST", "/profiles/update", { profileId: id, level: "CAPE" });
+  app.repo.updateProgress = real;
+  assert.equal(failed.status, 500);
+  assert.equal((await app.repo.getProfile(id)).level, "CSEC");
+
+  const retried = await app.call("POST", "/profiles/update", { profileId: id, level: "CAPE" });
+  assert.equal(retried.status, 200);
+  assert.equal((await app.repo.getProfile(id)).level, "CAPE");
+  assert.equal((await app.repo.getProgress(id)).progress.prefs ?? null, null);
+
+  // No saved prefs: a level change writes no progress row.
+  const before = (await app.repo.getProgress(id)).version;
+  await app.call("POST", "/profiles/update", { profileId: id, level: "CSEC" });
+  assert.equal((await app.repo.getProgress(id)).version, before);
+});
+
 test("profiles/update: owner updates; parent must be unlocked; strangers forbidden", async () => {
   const app = await parentApp();
   const { body } = await app.call("POST", "/profiles/create", child());

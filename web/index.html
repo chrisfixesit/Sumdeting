@@ -2245,6 +2245,7 @@
       if (!speakOn || !("speechSynthesis" in window)) return;
       const spoken = text
         .replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, (m) => ` ${mathToWords(m)} `)
+        .replace(/\[([^\]]+)\]\([^)\s]*\)/g, "$1") // a link is read as its label, not its address
         .replace(/[#*_`]/g, "");
       speechSynthesis.cancel();
       speechSynthesis.speak(new SpeechSynthesisUtterance(spoken));
