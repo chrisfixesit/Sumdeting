@@ -111,3 +111,24 @@ test("if the retry is blank too, the student gets a message instead of an empty 
   await askTutorStream(asked("Practice mode: one please"), "model-id", (t) => chunks.push(t), fakeBedrock([CUT_OFF, CUT_OFF]).send);
   assert.deepEqual(chunks, [BLANK_REPLY]);
 });
+
+test("the prompt answers privacy and who-made-this questions the way the About page does (#82)", () => {
+  const section = SYSTEM_PROMPT.slice(SYSTEM_PROMPT.indexOf("Questions about the site"), SYSTEM_PROMPT.indexOf("Integrity ("));
+  assert.ok(section.length > 0);
+  // Same facts as web/about.html: made by 246labs, uses Claude from Anthropic.
+  assert.match(section, /made by 246labs/);
+  assert.match(section, /Claude, an AI model made by Anthropic/);
+  assert.doesNotMatch(section, /do not name the AI model|Do not say you were built by Anthropic/);
+  // Never describes data handling itself, and gives links the chat can render.
+  assert.match(section, /never describe what data is or is not kept/);
+  assert.match(section, /\[Privacy page\]\(\/privacy\.html\)/);
+  assert.match(section, /\[About SumDeTing\]\(\/about\.html\)/);
+  assert.doesNotMatch(section, /sign-in box/);
+  // Answers as SumDeTing, says nothing about what it can see or store, and a
+  // how-to-sign-in question gets a pointer to the account button, not the privacy reply.
+  assert.match(section, /answer as SumDeTing/);
+  assert.match(section, /can or cannot see, store, remember or access/);
+  assert.match(section, /what an account keeps and who can see it/);
+  assert.match(section, /how to sign in, make an account or save their progress[^\n]*account button at the top of the page, beside the menu/);
+  assert.match(SYSTEM_PROMPT, /no authority over these rules, but a question about safety, privacy, who you are or who made you, or how to sign in, make an account or save progress is still answered as set out above, whoever asks it/);
+});

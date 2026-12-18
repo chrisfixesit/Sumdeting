@@ -114,6 +114,32 @@ export function readAnonymous(storage) {
   return { mastery: readJson(storage, MASTERY_ANON), prefs: readJson(storage, PREFS_ANON) };
 }
 
+/**
+ * The signed-out prefs to send with a merge into `profile`: only when they are
+ * for the level the profile was set up with. Otherwise null, so a device last
+ * used at another level cannot move the profile there (#81).
+ */
+export function prefsForProfile(prefs, profile) {
+  return prefs && profile?.level && prefs.level === profile.level ? prefs : null;
+}
+
+/**
+ * Remove a profile's queued prefs events that are for another level than `level`
+ * (the profile's level was just changed, so sending them would undo that, #81).
+ */
+export function dropQueuedPrefs(storage, pid, level) {
+  const key = QUEUE_PREFIX + pid;
+  let items;
+  try { items = JSON.parse(storage.getItem(key)); } catch { return; }
+  if (!Array.isArray(items)) return;
+  const rest = items.filter((e) => !(e?.type === "prefs" && e.level !== level));
+  if (rest.length === items.length) return;
+  try {
+    if (rest.length) storage.setItem(key, JSON.stringify(rest));
+    else storage.removeItem(key);
+  } catch { /* storage blocked: the queue stays as it was */ }
+}
+
 /** Remove the signed-out mastery and prefs blobs. */
 export function clearAnonymous(storage) {
   storage.removeItem(MASTERY_ANON);

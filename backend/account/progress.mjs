@@ -59,7 +59,12 @@ function bumpStreak(streak, d) {
   streak.last = d;
 }
 
-export function applyEvents(progress, events) {
+/**
+ * With `profile.level` given, a prefs event that says which profile level it was
+ * chosen under is dropped when the profile has since moved to another level, so a
+ * device that has not yet heard of a level edit cannot undo it (#81).
+ */
+export function applyEvents(progress, events, profile) {
   const p = cloneProgress(progress);
   const seen = new Set(p.appliedEventIds);
   for (const ev of events ?? []) {
@@ -77,6 +82,7 @@ export function applyEvents(progress, events) {
       t.hist.push({ d: ev.d, ok: ev.ok ? 1 : 0, hints: ev.hints, turns: ev.turns });
       if (t.hist.length > HIST_MAX) t.hist = t.hist.slice(-HIST_MAX);
     } else if (ev.type === "prefs") {
+      if (ev.profileLevel && profile?.level && ev.profileLevel !== profile.level) continue;
       p.prefs = { level: ev.level, topic: ev.topic, duration: ev.duration };
     } else {
       continue;
@@ -92,7 +98,12 @@ export function applyEvents(progress, events) {
   return p;
 }
 
-export function mergeProgress(server, local) {
+/**
+ * Add signed-out device progress to a profile's. With `profile.level` given, the
+ * device's prefs are adopted only when they are for that level, so a device last
+ * used at another level cannot move the profile there (#81).
+ */
+export function mergeProgress(server, local, profile) {
   const p = cloneProgress(server);
   const m = local?.mastery ?? {};
   for (const [name, lt] of Object.entries(m.topics ?? {})) {
@@ -109,7 +120,8 @@ export function mergeProgress(server, local) {
   for (const [d, n] of Object.entries(m.days ?? {})) {
     setOwn(p.days, d, (Object.hasOwn(p.days, d) ? p.days[d] : 0) + n);
   }
-  if (!p.prefs && local?.prefs) p.prefs = { ...local.prefs };
+  const sameLevel = !profile?.level || local?.prefs?.level === profile.level;
+  if (!p.prefs && local?.prefs && sameLevel) p.prefs = { ...local.prefs };
   return p;
 }
 

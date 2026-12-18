@@ -77,15 +77,15 @@ async function signUpStudent(page, request, email, profile = { first: "Jaden", l
 
 const activePid = (page) => page.evaluate(() => localStorage.getItem("sumdeting.activeProfile"));
 
-async function seedAnonymous(page) {
-  await page.evaluate(({ ANON_MASTERY, ANON_PREFS, d }) => {
+async function seedAnonymous(page, prefs = { level: "CSEC", topic: "Algebra", duration: "60" }) {
+  await page.evaluate(({ ANON_MASTERY, ANON_PREFS, d, prefs }) => {
     localStorage.setItem(ANON_MASTERY, JSON.stringify({
       topics: { Fractions: { attempted: 2, solved: 3, hist: [{ d, ok: 1, hints: 0, turns: 2 }] } },
       streak: { count: 2, last: d },
       days: { [d]: 3 },
     }));
-    localStorage.setItem(ANON_PREFS, JSON.stringify({ level: "CSEC", topic: "Algebra", duration: "60" }));
-  }, { ANON_MASTERY, ANON_PREFS, d: today() });
+    localStorage.setItem(ANON_PREFS, JSON.stringify(prefs));
+  }, { ANON_MASTERY, ANON_PREFS, d: today(), prefs });
 }
 
 test("signed-out app unchanged: no account calls block practice and the \"this device only\" tag shows", async ({ page }) => {
@@ -453,6 +453,26 @@ async function setUpParent(page, request, email, children) {
   }
   await expect(dialog(page).getByRole("heading", { name: "Who's practising?" })).toBeVisible();
 }
+
+test("adding device progress keeps the child's own level (#81)", async ({ page, request }) => {
+  // The device was last used signed out at CAPE; the parent adds a Common Entrance child.
+  await page.goto("/");
+  await seedAnonymous(page, { level: "CAPE", topic: "Complex Numbers", duration: "150" });
+  await setUpParent(page, request, uniqueEmail("level"), [{ first: "Kai", last: "Best", level: "Common Entrance" }]);
+  await dialog(page).getByRole("button", { name: /Kai Best/ }).click();
+  await expect(dialog(page).getByText("Add the progress on this device to Kai's profile?")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Progress on this device was added to Kai's profile.")).toBeVisible();
+
+  // The practice came across; the level did not.
+  const pid = await activePid(page);
+  const cached = await page.evaluate(({ ANON_MASTERY, pid }) => JSON.parse(localStorage.getItem(`${ANON_MASTERY}.${pid}`)), { ANON_MASTERY, pid });
+  expect(cached.topics.Fractions.solved).toBe(3);
+  await expect(page.locator("#level")).toHaveValue("Common Entrance");
+  await page.reload();
+  await expect(accountBtn(page)).toHaveText("KB");
+  await expect(page.locator("#level")).toHaveValue("Common Entrance");
+});
 
 /** A new browser context signed in as `email` (a fresh, locked session). Ends on whatever route shows. */
 async function freshSession(browser, request, email) {

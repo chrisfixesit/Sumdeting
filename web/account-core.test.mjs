@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous,
+  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous, prefsForProfile, dropQueuedPrefs,
   clearProfileCaches, statusLabel, initials, parseSigninFragment, newMergeId, clampCount,
   isoDay, lastPractisedText,
 } from "./account-core.mjs";
@@ -264,4 +264,28 @@ test("sendKeepalive starts a keepalive JSON POST synchronously and never throws"
   assert.equal(opts.headers["x-amz-content-sha256"], "abc");
   assert.equal(opts.body, "{}");
   assert.equal(sendKeepalive({ fetchImpl: () => { throw new Error("x"); }, path: "/p", payload: "{}", sha: "h" }), false);
+});
+
+test("prefsForProfile keeps device prefs only when their level is the profile's (#81)", () => {
+  const cape = { level: "CAPE", topic: "Complex Numbers", duration: "150" };
+  assert.equal(prefsForProfile(cape, { level: "Common Entrance" }), null);
+  assert.deepEqual(prefsForProfile(cape, { level: "CAPE" }), cape);
+  assert.equal(prefsForProfile(null, { level: "CAPE" }), null);
+  assert.equal(prefsForProfile({ level: "", topic: "", duration: "" }, { level: "CSEC" }), null);
+});
+
+test("dropQueuedPrefs removes queued prefs events for another level and keeps the rest (#81)", () => {
+  const s = fakeStorage();
+  const q = createQueue(s, "p1");
+  q.push({ id: "a", type: "prefs", level: "CSEC", topic: "Algebra", duration: "60" });
+  q.push({ id: "b", type: "solved", topic: "Algebra" });
+  q.push({ id: "c", type: "prefs", level: "CAPE", topic: "Complex Numbers", duration: "150" });
+  dropQueuedPrefs(s, "p1", "CAPE");
+  assert.deepEqual(JSON.parse(s.getItem("sumdeting.queue.p1")).map((e) => e.id), ["b", "c"]);
+
+  const only = fakeStorage();
+  createQueue(only, "p2").push({ id: "a", type: "prefs", level: "CSEC", topic: "", duration: "" });
+  dropQueuedPrefs(only, "p2", "CAPE");
+  assert.equal(only.getItem("sumdeting.queue.p2"), null);
+  dropQueuedPrefs(fakeStorage({ "sumdeting.queue.p3": "{not json" }), "p3", "CAPE"); // never throws
 });

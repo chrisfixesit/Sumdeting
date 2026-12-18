@@ -3,7 +3,7 @@
 // script, so window.SumDeTing (the bridge) already exists. Signing in is
 // optional: nothing here may block or slow down signed-out practice.
 import {
-  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous,
+  createApi, sendKeepalive, createQueue, hasAnonymousProgress, readAnonymous, clearAnonymous, prefsForProfile, dropQueuedPrefs,
   clearProfileCaches, initials, parseSigninFragment, newMergeId,
 } from "./account-core.mjs";
 import { h, personIcon, openDialog, closeAllDialogs, closeFrom, showNotice, busy, errorLine, statusLine, confirmDanger } from "./account-dom.mjs";
@@ -339,7 +339,9 @@ async function mergeInto(p) {
     mergeId = newMergeId();
     store.setItem(key, mergeId);
   }
-  const r = await api("/progress/merge", { profileId: p.id, mergeId, local: normaliseLocal(readAnonymous(store)) });
+  const local = normaliseLocal(readAnonymous(store));
+  local.prefs = prefsForProfile(local.prefs, p);
+  const r = await api("/progress/merge", { profileId: p.id, mergeId, local });
   if (!r.ok) return r;
   clearAnonymous(store);
   store.removeItem(key);
@@ -366,7 +368,10 @@ const guardedStore = (gen) => ({
 window.addEventListener("sumdeting:progress", (e) => {
   const pid = state.syncPid;
   if (!pid || !e.detail || typeof e.detail !== "object") return;
-  createQueue(store, pid).push(e.detail);
+  // A prefs event says which profile level it was chosen under, so the server can
+  // drop one made before a level edit this device has not heard of yet (#81).
+  const level = e.detail.type === "prefs" && state.me?.profiles?.find((p) => p.id === pid)?.level;
+  createQueue(store, pid).push(level ? { ...e.detail, profileLevel: level } : e.detail);
   scheduleFlush();
 });
 
@@ -635,6 +640,19 @@ async function openParentSection({ view } = {}) {
 /** A profile's name, level or colour changed (parent section edit). */
 function profileChanged(updated) {
   if (!updated?.id || !state.me) return;
+  const was = state.me.profiles.find((p) => p.id === updated.id);
+  if (was && updated.level && was.level !== updated.level) {
+    // The server dropped saved prefs for another level (#81): do the same to this
+    // device's copy and to prefs events not yet sent, or they would bring it back.
+    const key = SD.storageKey(PREFS, updated.id);
+    let cached = null;
+    try { cached = JSON.parse(store.getItem(key)); } catch { /* unreadable: leave it */ }
+    if (cached && cached.level !== updated.level) {
+      store.setItem(key, JSON.stringify({ level: updated.level, topic: "", duration: "" }));
+    }
+    dropQueuedPrefs(store, updated.id, updated.level);
+    if (state.syncPid === updated.id) SD.reloadLocalState();
+  }
   state.me.profiles = state.me.profiles.map((p) => (p.id === updated.id ? { ...p, ...updated } : p));
   if (state.profile?.id === updated.id) state.profile = { ...state.profile, ...updated };
   render();

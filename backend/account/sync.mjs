@@ -77,7 +77,12 @@ function cleanEventStrict(ev, latest) {
   if (type === "prefs") {
     if (!isStr(ev.level, MAX_STR) || !isStr(ev.topic, MAX_STR) || !isStr(ev.duration, MAX_STR)) throw bad();
     if (ev.level !== "" && !LEVELS.includes(ev.level)) throw bad();
-    return { id, type, level: ev.level, topic: ev.topic, duration: ev.duration };
+    const out = { id, type, level: ev.level, topic: ev.topic, duration: ev.duration };
+    if (ev.profileLevel !== undefined) {
+      if (!LEVELS.includes(ev.profileLevel)) throw bad();
+      out.profileLevel = ev.profileLevel;
+    }
+    return out;
   }
   throw bad();
 }
@@ -155,7 +160,7 @@ async function authorise(ctx) {
   const found = await repo.getProfileWithVersion(profileId);
   if (!found) throw httpError("not_found");
   if (found.profile.consentStatus === "awaiting_parent") throw httpError("awaiting_parent");
-  return { pid: profileId, kind, profileVersion: found.version };
+  return { pid: profileId, kind, profileVersion: found.version, level: found.profile.level };
 }
 
 const MAX_WRITE_TRIES = 5;
@@ -170,9 +175,9 @@ const MAX_WRITE_TRIES = 5;
  */
 async function writeProgress(ctx, fn) {
   for (let attempt = 0; attempt < MAX_WRITE_TRIES; attempt++) {
-    const { pid, kind, profileVersion } = await authorise(ctx);
+    const { pid, kind, profileVersion, level } = await authorise(ctx);
     try {
-      return await ctx.deps.repo.updateProgress(pid, fn, { accountId: ctx.account.id, kind, profileVersion });
+      return await ctx.deps.repo.updateProgress(pid, (p) => fn(p, { level }), { accountId: ctx.account.id, kind, profileVersion });
     } catch (err) {
       if (!(err instanceof ConditionFailed || err?.name === "ConditionFailed")) throw err;
     }
@@ -193,10 +198,10 @@ export function register(router) {
     const latest = latestDay(ctx.deps.now());
     const clean = events.map((ev) => cleanEvent(ev, latest)).filter(Boolean);
     let applied = 0;
-    const next = await writeProgress(ctx, (p) => {
+    const next = await writeProgress(ctx, (p, { level }) => {
       const kept = withinTopicCap(p, clean);
       applied = kept.length;
-      return capProgress(p, applyEvents(p, kept));
+      return capProgress(p, applyEvents(p, kept, { level }));
     });
     // skipped = events refused (malformed, or over the topic cap). A replayed id that was already
     // applied is not refused, so it doesn't count: the server holds it either way.
@@ -209,9 +214,9 @@ export function register(router) {
     const { mergeId } = ctx.req.body;
     if (!isStr(mergeId, 64) || mergeId.length < 1) throw bad();
     const clean = { mastery: cleanMastery(local.mastery, latestDay(ctx.deps.now())), prefs: cleanPrefs(local.prefs) };
-    const next = await writeProgress(ctx, (p) => {
+    const next = await writeProgress(ctx, (p, profile) => {
       if ((p.appliedEventIds ?? []).includes(mergeId)) return p;
-      const merged = capProgress(p, mergeProgress(p, clean));
+      const merged = capProgress(p, mergeProgress(p, clean, profile));
       merged.appliedEventIds = [...merged.appliedEventIds, mergeId].slice(-200);
       return merged;
     });

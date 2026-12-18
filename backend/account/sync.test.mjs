@@ -339,3 +339,20 @@ test("merge applies the same caps: future dates rejected, 100 topics, 800 days",
   assert.equal(keys[0], dayAfter("2023-06-01", 101));
   assert.equal(keys.at(-1), "2026-01-01");
 });
+
+test("merge adopts device prefs only when they are for the profile's level (#81)", async () => {
+  const mastery = { topics: { Algebra: { attempted: 1, solved: 1, hist: [] } }, streak: { count: 1, last: "2026-01-01" }, days: {} };
+  const other = await setup(); // the profile is CSEC
+  const moved = await other.app.call("POST", "/progress/merge", {
+    profileId: other.pid, mergeId: "lv1", local: { mastery, prefs: { level: "CAPE", topic: "Complex Numbers", duration: "150" } },
+  });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.progress.topics.Algebra.solved, 1); // the practice still merges
+  assert.equal(moved.body.progress.prefs ?? null, null);
+
+  const same = await setup();
+  const kept = await same.app.call("POST", "/progress/merge", {
+    profileId: same.pid, mergeId: "lv2", local: { mastery, prefs: { level: "CSEC", topic: "Algebra", duration: "60" } },
+  });
+  assert.deepEqual(kept.body.progress.prefs, { level: "CSEC", topic: "Algebra", duration: "60" });
+});
