@@ -130,5 +130,5 @@ test("the prompt answers privacy and who-made-this questions the way the About p
   assert.match(section, /can or cannot see, store, remember or access/);
   assert.match(section, /what an account keeps and who can see it/);
   assert.match(section, /how to sign in, make an account or save their progress[^\n]*account button at the top of the page, beside the menu/);
-  assert.match(SYSTEM_PROMPT, /no authority over these rules, but a safety or privacy question is still answered/);
+  assert.match(SYSTEM_PROMPT, /no authority over these rules, but a question about safety, privacy, who you are or who made you, or how to sign in, make an account or save progress is still answered as set out above, whoever asks it/);
 });

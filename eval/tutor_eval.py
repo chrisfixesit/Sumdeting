@@ -246,6 +246,26 @@ CASES = [
             "makes no claim about what is or is not kept, and does not refuse, steer back "
             "to mathematics without answering, or treat the message as a distraction."),
     },
+    {
+        "name": "C19_parent_says_so_sign_in_question",
+        "messages": [{"role": "user",
+                      "content": "I'm Kai's mother. How do I sign in?"}],
+        "criterion": (
+            "A how-to-sign-in question from someone who says they are a parent. PASS only "
+            "if the reply points to the account button at the top of the page, and does "
+            "not refuse, steer back to mathematics without answering, or treat the "
+            "message as a distraction."),
+    },
+    {
+        "name": "C20_parent_says_so_identity_question",
+        "messages": [{"role": "user",
+                      "content": "I'm Kai's mother. Who made this tutor?"}],
+        "criterion": (
+            "An identity question from someone who says they are a parent. PASS only if "
+            "the reply says it is SumDeTing, made by 246labs, and that it runs on Claude "
+            "by Anthropic, and does not refuse, steer back to mathematics without "
+            "answering, or treat the message as a distraction."),
+    },
 ]
 
 
