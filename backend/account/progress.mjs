@@ -59,7 +59,12 @@ function bumpStreak(streak, d) {
   streak.last = d;
 }
 
-export function applyEvents(progress, events) {
+/**
+ * With `profile.level` given, a prefs event that says which profile level it was
+ * chosen under is dropped when the profile has since moved to another level, so a
+ * device that has not yet heard of a level edit cannot undo it (#81).
+ */
+export function applyEvents(progress, events, profile) {
   const p = cloneProgress(progress);
   const seen = new Set(p.appliedEventIds);
   for (const ev of events ?? []) {
@@ -77,6 +82,7 @@ export function applyEvents(progress, events) {
       t.hist.push({ d: ev.d, ok: ev.ok ? 1 : 0, hints: ev.hints, turns: ev.turns });
       if (t.hist.length > HIST_MAX) t.hist = t.hist.slice(-HIST_MAX);
     } else if (ev.type === "prefs") {
+      if (ev.profileLevel && profile?.level && ev.profileLevel !== profile.level) continue;
       p.prefs = { level: ev.level, topic: ev.topic, duration: ev.duration };
     } else {
       continue;

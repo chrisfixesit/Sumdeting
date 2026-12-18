@@ -1204,7 +1204,7 @@
     // Announce a completed reply once to screen readers (avoids re-announcing every
     // streamed token, which a live region on the whole chat would do).
     function announce(text) {
-      if (srLive) srLive.textContent = text;
+      if (srLive) srLive.textContent = spokenText(text);
     }
 
     const history = [];
@@ -2241,16 +2241,20 @@
       return s.trim();
     }
 
-    function speak(text) {
-      if (!speakOn || !("speechSynthesis" in window)) return;
-      const spoken = text
+    // A reply as it should be heard: maths in words, links as their labels, no markdown marks.
+    function spokenText(text) {
+      return text
         .replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g, (m) => ` ${mathToWords(m)} `)
         // A link is read as its label, not its address. Only real addresses count
         // (so a bracketed product like [x+1](x-2) is left alone), brackets inside one included.
         .replace(/\[([^\]]+)\]\((?:https?:|mailto:|\/|#)(?:[^()\s]|\([^()\s]*\))*\)/gi, "$1")
         .replace(/[#*_`]/g, "");
+    }
+
+    function speak(text) {
+      if (!speakOn || !("speechSynthesis" in window)) return;
       speechSynthesis.cancel();
-      speechSynthesis.speak(new SpeechSynthesisUtterance(spoken));
+      speechSynthesis.speak(new SpeechSynthesisUtterance(spokenText(text)));
     }
 
     // ---- Modal dialogs (sketch pad, past papers sheet) ----

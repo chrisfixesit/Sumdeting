@@ -77,7 +77,12 @@ function cleanEventStrict(ev, latest) {
   if (type === "prefs") {
     if (!isStr(ev.level, MAX_STR) || !isStr(ev.topic, MAX_STR) || !isStr(ev.duration, MAX_STR)) throw bad();
     if (ev.level !== "" && !LEVELS.includes(ev.level)) throw bad();
-    return { id, type, level: ev.level, topic: ev.topic, duration: ev.duration };
+    const out = { id, type, level: ev.level, topic: ev.topic, duration: ev.duration };
+    if (ev.profileLevel !== undefined) {
+      if (!LEVELS.includes(ev.profileLevel)) throw bad();
+      out.profileLevel = ev.profileLevel;
+    }
+    return out;
   }
   throw bad();
 }
@@ -193,10 +198,10 @@ export function register(router) {
     const latest = latestDay(ctx.deps.now());
     const clean = events.map((ev) => cleanEvent(ev, latest)).filter(Boolean);
     let applied = 0;
-    const next = await writeProgress(ctx, (p) => {
+    const next = await writeProgress(ctx, (p, { level }) => {
       const kept = withinTopicCap(p, clean);
       applied = kept.length;
-      return capProgress(p, applyEvents(p, kept));
+      return capProgress(p, applyEvents(p, kept, { level }));
     });
     // skipped = events refused (malformed, or over the topic cap). A replayed id that was already
     // applied is not refused, so it doesn't count: the server holds it either way.

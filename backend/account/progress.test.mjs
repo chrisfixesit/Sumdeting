@@ -195,6 +195,16 @@ test("childSummary lastPractised is latest date across days and hist", () => {
   assert.equal(childSummary(p).lastPractised, "2026-04-01");
 });
 
+test("a prefs event chosen under another profile level is dropped; one without the mark still applies (#81)", () => {
+  const ev = (id, extra) => ({ id, type: "prefs", level: "CSEC", topic: "Algebra", duration: "", ...extra });
+  const cape = { level: "CAPE" };
+  assert.equal(applyEvents(null, [ev("1", { profileLevel: "CSEC" })], cape).prefs, null);
+  // The child may still pick another level on a device that knows the profile's level.
+  assert.equal(applyEvents(null, [ev("2", { profileLevel: "CAPE" })], cape).prefs.level, "CSEC");
+  assert.equal(applyEvents(null, [ev("3")], cape).prefs.level, "CSEC");
+  assert.equal(applyEvents(null, [ev("4", { profileLevel: "CSEC" })]).prefs.level, "CSEC");
+});
+
 test("topic names like toString/hasOwnProperty/__proto__ are ordinary keys and do not pollute", () => {
   for (const name of ["toString", "hasOwnProperty", "constructor", "__proto__"]) {
     const p = applyEvents(null, [

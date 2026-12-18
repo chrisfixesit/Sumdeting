@@ -368,7 +368,10 @@ const guardedStore = (gen) => ({
 window.addEventListener("sumdeting:progress", (e) => {
   const pid = state.syncPid;
   if (!pid || !e.detail || typeof e.detail !== "object") return;
-  createQueue(store, pid).push(e.detail);
+  // A prefs event says which profile level it was chosen under, so the server can
+  // drop one made before a level edit this device has not heard of yet (#81).
+  const level = e.detail.type === "prefs" && state.me?.profiles?.find((p) => p.id === pid)?.level;
+  createQueue(store, pid).push(level ? { ...e.detail, profileLevel: level } : e.detail);
   scheduleFlush();
 });
 
