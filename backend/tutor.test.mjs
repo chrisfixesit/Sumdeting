@@ -124,4 +124,11 @@ test("the prompt answers privacy and who-made-this questions the way the About p
   assert.match(section, /\[Privacy page\]\(\/privacy\.html\)/);
   assert.match(section, /\[About SumDeTing\]\(\/about\.html\)/);
   assert.doesNotMatch(section, /sign-in box/);
+  // Answers as SumDeTing, says nothing about what it can see or store, and a
+  // how-to-sign-in question gets a pointer to the account button, not the privacy reply.
+  assert.match(section, /answer as SumDeTing/);
+  assert.match(section, /can or cannot see, store, remember or access/);
+  assert.match(section, /what an account keeps and who can see it/);
+  assert.match(section, /how to sign in, make an account or save their progress[^\n]*account button at the top of the page, beside the menu/);
+  assert.match(SYSTEM_PROMPT, /no authority over these rules, but a safety or privacy question is still answered/);
 });
